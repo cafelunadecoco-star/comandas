@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<meta name="theme-color" content="#FFC107"/><title>Comandas · Luna de Coco</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--bg:#F5F6FA;--w:#fff;--y:#FFC107;--yd:#E6A800;--g:#28A745;--r:#DC3545;--b:#2563EB;--t:#1A1A1A;--m:#777;--bd:#E8E8E8}
+body{background:var(--bg);color:var(--t);font:15px system-ui,-apple-system,'Segoe UI',sans-serif;max-width:560px;margin:0 auto;padding-bottom:140px}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:14px;font-weight:700}button:active{transform:scale(.97)}
+.top{position:sticky;top:0;z-index:20;background:var(--w);border-bottom:1px solid var(--bd);padding:10px 12px}
+.row{display:flex;gap:8px}.mesas{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px}
+.mesa{flex:0 0 auto;min-width:54px;background:var(--bg);border:2px solid var(--bd);font-size:1.05rem}.mesa.on{background:var(--y);border-color:var(--yd)}.mesa.busy{border-color:var(--b)}
+input{width:100%;padding:13px;border:1.5px solid var(--bd);border-radius:12px;font-size:1rem;background:var(--bg)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px}
+.p{position:relative;background:var(--w);border:1.5px solid var(--bd);min-height:84px;text-align:center}.p.in{border-color:var(--g);background:#E8F5E9}
+.p small{display:block;color:var(--g);font-weight:800;margin-top:4px}.p i{position:absolute;top:-7px;right:-7px;background:var(--g);color:#fff;border-radius:50%;min-width:26px;height:26px;line-height:26px;font-style:normal;font-size:.85rem}
+.bar{position:fixed;bottom:62px;left:0;right:0;max-width:560px;margin:auto;padding:8px 12px}
+.big{width:100%;background:var(--g);color:#fff;font-size:1.05rem;padding:16px}.big:disabled{background:#bbb}
+nav{position:fixed;bottom:0;left:0;right:0;max-width:560px;margin:auto;display:flex;background:var(--w);border-top:1px solid var(--bd);z-index:30}
+nav button{flex:1;background:none;border-radius:0;color:var(--m);padding:14px 0;position:relative}nav button.on{color:var(--yd);box-shadow:inset 0 3px var(--y)}
+nav b{position:absolute;top:6px;margin-left:4px;background:var(--r);color:#fff;border-radius:10px;padding:0 6px;font-size:.7rem}
+.card{background:var(--w);border:1.5px solid var(--bd);border-radius:14px;padding:12px;margin:10px 12px}
+.card h3{display:flex;justify-content:space-between;font-size:1.3rem}.it{font-size:1.1rem;padding:3px 0}.nt{color:var(--r);font-weight:700}
+.late{border-color:var(--r)}.ok{background:#E8F5E9;border-color:var(--g)}.tag{font-size:.75rem;color:var(--m);font-weight:700}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end}.sheet>div{background:var(--w);width:100%;max-width:560px;margin:auto;border-radius:20px 20px 0 0;padding:16px;max-height:88vh;overflow:auto}
+.q{display:flex;align-items:center;gap:10px}.q button{width:42px;padding:8px;background:var(--bg)}.q span{flex:1}
+.ban{background:var(--g);color:#fff;padding:12px;font-weight:800;text-align:center}
+.sel{background:var(--bg);border:2px solid var(--bd);flex:1}.sel.on{border-color:var(--yd);background:#FFF8E1}
+h2{margin:6px 0 10px}.mt{margin-top:10px}.emp{text-align:center;color:var(--m);padding:40px}
+</style></head><body>
+<div id="main"></div>
+<div id="sheet" class="sheet" style="display:none"></div>
+<nav><button id="n-mesero" onclick="go('mesero')">🍽️ Mesero</button><button id="n-cocina" onclick="go('cocina')">👨‍🍳 Cocina<b id="bc" hidden></b></button><button id="n-caja" onclick="go('caja')">💵 Caja</button></nav>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getFirestore,doc,collection,addDoc,updateDoc,deleteDoc,getDocs,Timestamp,onSnapshot,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const db=getFirestore(initializeApp({
+  apiKey: "AIzaSyDZ2ooDe8nURyd_KgKzsF-Op5DYqrekLKw",
+  authDomain: "misventas-app.firebaseapp.com",
+  projectId: "misventas-app",
+  storageBucket: "misventas-app.firebasestorage.app",
+  messagingSenderId: "1073747096713",
+  appId: "1:1073747096713:web:153f4e3b8ebf4cdb610258"
+}));
+const MESAS=['1','2','3','4','5','6','7','8','9','10','11','12','Llevar'];
+const $=s=>document.querySelector(s),L=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){}},S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const money=n=>'$'+Math.round(n).toLocaleString('es-CO'),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let prods=L('cmd_prods')||[],freq=L('cmd_freq')||{},orders=[],cart={},notes={},mesa=null,q='',tab=L('cmd_tab')||'mesero',pm=null,rec=0,seenN=new Set(),seenL=new Set(),first=true;
+const DIAS=2,exp=()=>Timestamp.fromMillis(Date.now()+DIAS*864e5);
+// Limpieza: borra pedidos con más de DIAS días (se ejecuta al abrir la app)
+getDocs(query(collection(db,'comandas'),where('expireAt','<',Timestamp.now()))).then(s=>s.docs.forEach(d=>deleteDoc(d.ref))).catch(()=>{});
+onSnapshot(doc(db,'datos','tienda-principal'),s=>{if(s.exists()){prods=s.data().products||[];S('cmd_prods',prods);if(tab==='mesero')rGrid()}},()=>{});
+onSnapshot(query(collection(db,'comandas'),where('closed','==',false)),s=>{
+ orders=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.t-b.t);
+ const nn=orders.filter(o=>o.st==='nuevo'&&!seenN.has(o.id)),ll=orders.filter(o=>o.st==='listo'&&!seenL.has(o.id));
+ orders.forEach(o=>{if(o.st==='nuevo')seenN.add(o.id);if(o.st==='listo')seenL.add(o.id)});
+ if(!first&&((tab==='cocina'&&nn.length)||(tab==='mesero'&&ll.length)))beep();first=false;render()},e=>alert('Sin conexión a la nube: '+e.message));
+setInterval(()=>{if(tab==='cocina')rCocina()},30000);
+function beep(){try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();setTimeout(()=>{o.frequency.value=660},150);setTimeout(()=>{o.stop();c.close()},320);navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}}
+window.setQ=v=>{q=v;rGrid()};
+window.go=t=>{tab=t;S('cmd_tab',t);render()};
+function render(){['mesero','cocina','caja'].forEach(t=>$('#n-'+t).className=t===tab?'on':'');
+ const nc=orders.filter(o=>o.st==='nuevo').length;$('#bc').hidden=!nc;$('#bc').textContent=nc;
+ ({mesero:rMesero,cocina:rCocina,caja:rCaja})[tab]()}
+// ---------- MESERO ----------
+const busy=()=>new Set(orders.map(o=>o.mesa));
+function rMesero(){$('#main').innerHTML=`<div class="top"><div class="mesas" id="ms"></div><input id="q" placeholder="🔍 Buscar producto o código" value="${esc(q)}" oninput="setQ(this.value)"></div><div id="ls"></div><div class="grid" id="gr"></div><div class="bar" id="br"></div>`;
+ rMesas();rGrid();rBar();rListos()}
+function rMesas(){const b=busy();$('#ms').innerHTML=MESAS.map(m=>`<button class="mesa ${mesa===m?'on':''} ${b.has(m)?'busy':''}" onclick="setMesa('${m}')">${m}</button>`).join('')}
+window.setMesa=m=>{mesa=m;rMesas();rBar()};
+function rListos(){const el=$('#ls');if(!el)return;const l=orders.filter(o=>o.st==='listo');el.innerHTML=l.map(o=>`<div class="ban" onclick="entregar('${o.id}')">✅ MESA ${esc(o.mesa)} LISTA — toca al entregar</div>`).join('')}
+window.entregar=id=>updateDoc(doc(db,'comandas',id),{st:'entregado'});
+function rGrid(){const g=$('#gr');if(!g)return;const t=q.trim().toLowerCase();
+ let l=prods.filter(p=>!t||(p.name||'').toLowerCase().includes(t)||(p.code||'').toLowerCase().includes(t));
+ l.sort((a,b)=>(freq[b.id]||0)-(freq[a.id]||0));
+ g.innerHTML=l.length?l.map(p=>`<button class="p ${cart[p.id]?'in':''}" onclick="add('${p.id}')">${cart[p.id]?`<i>${cart[p.id]}</i>`:''}${esc(p.name)}<small>${money(p.price)}</small></button>`).join(''):'<div class="emp" style="grid-column:1/3">Sin productos</div>'}
+const items=()=>Object.keys(cart).map(id=>{const p=prods.find(x=>x.id===id);return p&&{id,n:p.name,p:+p.price,q:cart[id],note:notes[id]||''}}).filter(Boolean);
+const total=l=>l.reduce((s,i)=>s+i.p*i.q,0);
+function rBar(){const b=$('#br');if(!b)return;const l=items(),n=l.reduce((s,i)=>s+i.q,0);b.innerHTML=`<button class="big" ${n&&mesa?'':'disabled'} onclick="review()">${!mesa?'Elige una mesa':!n?'Toca productos para agregar':`Revisar pedido · Mesa ${esc(mesa)} · ${n} ítems · ${money(total(l))}`}</button>`}
+window.add=id=>{cart[id]=(cart[id]||0)+1;navigator.vibrate&&navigator.vibrate(15);rGrid();rBar()};
+window.chg=(id,d)=>{cart[id]=(cart[id]||0)+d;if(cart[id]<=0){delete cart[id];delete notes[id]}review();rGrid();rBar()};
+window.setNote=(id,v)=>{notes[id]=v};
+window.review=()=>{const l=items();if(!l.length){closeS();return}
+ sheet(`<h2>Mesa ${esc(mesa)} — confirma el pedido</h2>${l.map(i=>`<div class="mt"><div class="q"><span class="it"><b>${i.q}×</b> ${esc(i.n)}</span><button onclick="chg('${i.id}',-1)">−</button><button onclick="chg('${i.id}',1)">+</button></div><input placeholder="Nota (sin azúcar, para llevar…)" value="${esc(i.note)}" oninput="setNote('${i.id}',this.value)"></div>`).join('')}<div class="mt"><input id="gn" placeholder="Nota general (opcional)"></div><h2 class="mt">Total ${money(total(l))}</h2><div class="row"><button class="sel" onclick="closeS()">Seguir agregando</button><button class="big" style="flex:2" onclick="enviar()">ENVIAR A COCINA</button></div>`)};
+window.enviar=async()=>{const l=items();if(!l.length||!mesa)return;const gn=($('#gn')||{}).value||'';
+ try{await addDoc(collection(db,'comandas'),{mesa,items:l.map(({id,...r})=>r),note:gn,st:'nuevo',closed:false,t:Date.now(),expireAt:exp()});
+ l.forEach(i=>freq[i.id]=(freq[i.id]||0)+i.q);S('cmd_freq',freq);cart={};notes={};closeS();rGrid();rBar()}catch(e){alert('No se pudo enviar: '+e.message)}};
+// ---------- COCINA ----------
+function rCocina(){const l=orders.filter(o=>o.st==='nuevo'||o.st==='prep');
+ $('#main').innerHTML=`<h2 style="padding:12px 12px 0">Cocina · ${l.length} pendientes</h2>`+(l.length?l.map(o=>{const m=Math.floor((Date.now()-o.t)/60000);return`<div class="card ${m>=10?'late':''}"><h3><span>Mesa ${esc(o.mesa)}</span><span class="tag">${m} min${o.st==='prep'?' · 🔥':''}</span></h3>${o.items.map(i=>`<div class="it"><b>${i.q}×</b> ${esc(i.n)}${i.note?` <span class="nt">⚠ ${esc(i.note)}</span>`:''}</div>`).join('')}${o.note?`<div class="nt mt">📝 ${esc(o.note)}</div>`:''}<button class="big mt" style="background:${o.st==='nuevo'?'var(--b)':'var(--g)'}" onclick="st('${o.id}','${o.st==='nuevo'?'prep':'listo'}')">${o.st==='nuevo'?'EMPEZAR':'✔ LISTO'}</button></div>`}).join(''):'<div class="emp">Sin pedidos pendientes 🎉</div>')}
+window.st=(id,s)=>updateDoc(doc(db,'comandas',id),{st:s});
+// ---------- CAJA ----------
+function rCaja(){const g={};orders.forEach(o=>(g[o.mesa]=g[o.mesa]||[]).push(o));const ks=Object.keys(g);
+ $('#main').innerHTML=`<h2 style="padding:12px 12px 0">Caja · cuentas abiertas</h2>`+(ks.length?ks.map(m=>{const l=g[m],it=l.flatMap(o=>o.items),all=l.every(o=>o.st==='entregado');return`<div class="card ${all?'ok':''}"><h3><span>Mesa ${esc(m)}</span><span>${money(total(it.map(i=>({p:i.p,q:i.q}))))}</span></h3>${it.map(i=>`<div class="tag">${i.q}× ${esc(i.n)} · ${money(i.p*i.q)}</div>`).join('')}<div class="tag mt">${all?'Todo entregado':'Aún hay pedidos en cocina/sin entregar'}</div><button class="big mt" onclick="cobrar('${esc(m)}')">COBRAR</button></div>`}).join(''):'<div class="emp">No hay cuentas abiertas</div>')}
+window.cobrar=m=>{pm=null;rec=0;const l=orders.filter(o=>o.mesa===m),T=total(l.flatMap(o=>o.items));window._T=T;window._m=m;
+ sheet(`<h2>Cobrar Mesa ${esc(m)}</h2><h2 style="font-size:2rem">${money(T)}</h2><div class="row">${['Efectivo','Tarjeta','Transferencia'].map(x=>`<button class="sel" onclick="setPm('${x}')" id="pm-${x}">${x}</button>`).join('')}</div><div id="ef" class="mt"></div><button class="big mt" id="cf" disabled onclick="confirmar()">Confirmar cobro</button><button class="sel mt" style="width:100%" onclick="closeS()">Cancelar</button>`)};
+window.setPm=x=>{pm=x;['Efectivo','Tarjeta','Transferencia'].forEach(k=>$('#pm-'+k).classList.toggle('on',k===x));const T=window._T;
+ $('#ef').innerHTML=x==='Efectivo'?`<div class="row" style="flex-wrap:wrap">${[T,10000,20000,50000,100000].filter((v,i)=>i===0||v>=T).map((v,i)=>`<button class="sel" onclick="setRec(${v})">${i?money(v):'Exacto'}</button>`).join('')}</div><h2 id="cb" class="mt"></h2>`:'';
+ $('#cf').disabled=x==='Efectivo';if(x!=='Efectivo')$('#cf').disabled=false;else setRec(0)};
+window.setRec=v=>{rec=v;$('#cb').textContent=v?'Cambio: '+money(v-window._T):'';$('#cf').disabled=!v||v<window._T};
+window.confirmar=async()=>{const l=orders.filter(o=>o.mesa===window._m);try{await Promise.all(l.map(o=>updateDoc(doc(db,'comandas',o.id),{closed:true,pay:pm,paidAt:Date.now(),expireAt:exp()})));closeS()}catch(e){alert('Error al cobrar: '+e.message)}};
+// ---------- util ----------
+function sheet(h){const s=$('#sheet');s.style.display='flex';s.innerHTML=`<div>${h}</div>`}
+window.closeS=()=>{$('#sheet').style.display='none'};
+render();
+</script></body></html>
